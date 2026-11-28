@@ -1,16 +1,41 @@
-# schizo
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.png">
+    <img src="assets/logo.png" width="200" alt="schizo: a worried little guy in a tinfoil hat">
+  </picture>
+</p>
 
-PowerShell script for turning off Windows and application telemetry I could verify.
+<h1 align="center">schizo</h1>
 
-It checks what is installed, applies the matching rules in `rules\`, saves the old values, and exits.
+<p align="center">
+  Turns off the Windows and app telemetry that can actually be turned off. Then it leaves.
+</p>
 
-Nothing is downloaded while it runs and nothing is sent anywhere.
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-111111?style=flat-square" alt="GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/powershell-5.1%20%7C%207-111111?style=flat-square" alt="PowerShell 5.1 and 7">
+  <img src="https://img.shields.io/badge/windows%2011-24H2%2B-111111?style=flat-square" alt="Windows 11 24H2 or later">
+  <a href="https://github.com/quinnted/schizo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/quinnted/schizo/ci.yml?branch=main&style=flat-square&color=111111&label=ci" alt="CI"></a>
+</p>
 
-Windows PowerShell 5.1 and PowerShell 7 are supported.
+---
 
-## run
+Most Windows privacy scripts are a few hundred registry tweaks copied from
+other privacy scripts. Half of them are undocumented, some do nothing on Home,
+and a couple quietly turn off Defender. You find out when something breaks
+and there is no way back.
 
-Read the script first.
+schizo is the boring version. It looks at what is installed, applies only the
+rules that match, writes down the old value of everything it touches, and
+exits. Every rule links to the vendor's own documentation. If there is no
+documented switch, there is no rule.
+
+No installer, no service, no scheduled task, no tray icon, no account. Nothing
+is downloaded while it runs and nothing is sent anywhere.
+
+## Quick start
+
+Read the script first. It is going to run as Administrator.
 
 ```powershell
 git clone https://github.com/quinnted/schizo
@@ -18,150 +43,269 @@ cd schizo
 .\schizo.ps1 -Audit -ShowUnknown
 ```
 
-`-Audit` does not change anything and does not need Administrator.
-
-`-ShowUnknown` lists installed applications no rule covers. Runtimes, drivers, Store packages with nothing in the Start menu, parts of Windows and Steam games are only counted. `-ShowUnknownAll` lists those too.
-
-To apply the rules:
+That changes nothing and doesn't need Administrator. If you like what it says,
+open an Administrator PowerShell in the same folder:
 
 ```powershell
 .\schizo.ps1
 ```
 
-Run that from an Administrator PowerShell.
-
-For the rules that disable an actual feature:
-
-```powershell
-.\schizo.ps1 -Aggressive
-```
-
-## what it covers
-
-There are currently 76 rules that change something (12 of them only with `-Aggressive`) and 5 that just print where the setting is.
-
-Windows settings include diagnostic data, advertising ID, tailored experiences, activity history, Recall, search/cloud suggestions, CEIP, typing data, Delivery Optimization and some Start menu junk.
-
-There are also rules for:
-
-- Edge
-- Chrome
-- Brave
-- Firefox
-- Thunderbird
-- Microsoft 365
-- OneDrive
-- VS Code
-- Visual Studio
-- Zoom
-- 7-Zip
-- .NET
-- PowerShell 7
-- Azure CLI
-- Azure Functions Core Tools
-- GitHub CLI
-
-The rule files are under `rules\`.
-
-Each rule has its source, what it changes and whether it has actually been tested.
-
-If I could not find a reliable way to change something, it is not changed. In a few cases schizo prints the setting you need to change yourself.
-
-`docs\not-shipped.md` has some of the things I looked at and left out.
-
-## restore
+Changed your mind?
 
 ```powershell
 .\restore.ps1
 ```
 
-schizo records the original state before the first change.
+If PowerShell says "running scripts is disabled on this system", see the
+[FAQ](#faq).
 
-Restore uses that state rather than assuming what the Windows default was.
+## Modes
 
-If you changed the same setting yourself afterwards, restore leaves it alone and reports it.
+| Command | Changes anything | Needs admin |
+|---|---|---|
+| `.\schizo.ps1 -Audit` | no, and writes no backup | no |
+| `.\schizo.ps1` | yes, the default rules | yes |
+| `.\schizo.ps1 -Aggressive` | yes, default rules plus the ones that cost a feature | yes |
+| `.\restore.ps1 -Audit` | no, shows what restore would put back | yes |
+| `.\restore.ps1` | yes, puts things back | yes |
 
-Use:
+`-Audit` is the one to start with. A few settings can't be read without admin
+rights, so an audit run without them can miss those.
 
-```powershell
-.\restore.ps1 -Force
-```
+`-Aggressive` adds 12 rules that switch off something people use on purpose:
+online speech recognition, clipboard sync, Phone Link, address bar
+suggestions in Chrome and Edge, Edge's shopping assistant, Office's cloud
+analysis of your documents, the DiagTrack service and a few more. Each rule
+says in its `Breaks` field what you lose. Try `-Audit -Aggressive` first.
 
-if you want the old value restored anyway.
+`-ShowUnknown` lists installed applications no rule covers. Runtimes, drivers,
+Store packages with nothing in the Start menu, parts of Windows and Steam games
+are counted, not listed. `-ShowUnknownAll` lists those too, each with what
+schizo took it for.
 
-Backups are under:
+Running it again is fine. Rules that are already in place are skipped. If an
+update flipped one back, the next run sets it again.
+
+Exit codes: `0` fine, `1` at least one rule failed, `2` refused to run (no
+admin, unsupported Windows, managed machine, unsafe backup folder).
+
+## What it covers
+
+There are 76 rules that change something, 12 of them only with `-Aggressive`.
+Another 5 can't be done locally, so schizo prints where the setting is instead
+(Adobe, Discord, Chrome's usage statistics, AMD and NVIDIA).
+
+On the Windows side: diagnostic data, advertising ID, tailored experiences,
+activity history, Recall snapshots, search and cloud suggestions, CEIP, typing
+data, Delivery Optimization peering, and the Start menu's "recommended"
+websites and account nags.
+
+Apps with rules:
+
+Edge, Chrome, Brave, Firefox, Thunderbird, Microsoft 365, OneDrive, VS Code,
+Visual Studio, Zoom, 7-Zip, .NET, PowerShell 7, Azure CLI, Azure Functions
+Core Tools and GitHub CLI.
+
+A rule is one of three things: a registry value (mostly documented policies),
+a service start type (only DiagTrack, only with `-Aggressive`), or an outbound
+firewall rule for a program with no reason to be online (only 7-Zip so far).
+Command-line tools get the environment variable they document as their
+opt-out.
+
+The rules live in `rules\*.psd1` as plain data. Each one has its source, what
+it changes, what it breaks and what it was tested on. Things that were looked
+at and left out, with the reason, are in
+[`docs/not-shipped.md`](docs/not-shipped.md).
+
+## What it won't touch
+
+Defender, Windows Update, the Windows Firewall configuration, SmartScreen and
+UAC. This isn't a promise in a README; the rule loader rejects any rule that
+targets their policy keys or services.
+
+It doesn't uninstall anything, edit the hosts file, block IP addresses or
+touch software it doesn't recognise.
+
+Browser extensions with broad access (all sites, history, proxy control and so
+on) in Chrome, Edge, Brave and Firefox get listed with what they can do.
+Extensions a school or employer pushed by policy are listed separately.
+Nothing is removed or disabled. That's your call.
+
+## Restore
+
+schizo records the original state of everything before it first changes it,
+under `C:\ProgramData\schizo\runs\`. That folder is only writable by SYSTEM
+and Administrators, and schizo refuses to use it if someone else could write
+there.
+
+`.\restore.ps1` puts back what was there before, not what the Windows default
+supposedly is. A value that didn't exist gets deleted again. A service that
+was Manual goes back to Manual. A firewall rule schizo created gets removed.
+
+If you changed one of those settings yourself after schizo ran, restore leaves
+it alone and tells you. `.\restore.ps1 -Force` restores it anyway.
+
+Restore doesn't need the `rules` folder or a network connection.
+
+## Example
+
+A real audit from a Windows 11 Home machine that schizo had already been run
+on, so everything shows as already set. Trimmed in the middle.
 
 ```text
-C:\ProgramData\schizo\runs\
+PS> .\schizo.ps1 -Audit -ShowUnknown
+windows 11 home 25H2 (26200)
+home edition: microsoft documents most of these windows policies for pro and up. schizo sets them; home may ignore some.
+236 apps found
+
+windows
+  diagnostic data                     required only
+  feedback prompts                    off
+  advertising id                      off
+  tailored experiences                off
+  activity history                    off
+  recall snapshots                    off
+  error reporting follow-ups          declined
+  customer experience program         off
+  update sharing with other pcs       off
+  ...
+google chrome
+  visited urls to google              off
+  domain reliability reports          off
+  cloud spellcheck                    off
+  promotional content                 off
+  ...
+github cli
+  telemetry                           off
+microsoft 365 / office
+  diagnostic data                     required only
+visual studio code
+  telemetry and crash reports         off
+  feedback and surveys                off
+
+needs a human
+  discord: usage data
+    Discord > User Settings > Data & Privacy > turn off "Use data to improve
+    Discord". Discord says the app still sends the same signals; the switch
+    only stops Discord using them for this. No local setting is known that
+    stops the signals and leaves Discord working.
+  ...
+
+browser extensions with broad access (no rules; not touched)
+  chrome   Tampermonkey [Default]
+           disabled, all sites, intercepts requests
+  chrome   uBlock [Profile 11]
+           all sites
+  ...
+
+no rules
+  Audacity 3.7.6
+  Blender 5.1.2
+  Git 2.52.0 (The Git Development Community)
+  ...
+
+0 would change
+33 already set
+0 failed
+3 need a human
+19 extensions with broad access
+9 aggressive rules not applied (-Aggressive)
+98 runtimes, drivers, support packages and games not counted (-ShowUnknownAll)
+
+done.
 ```
 
-## things schizo does not change
+On a fresh install most of those lines say `would be off` instead, and the
+first number is the one that goes up.
 
-Defender, Windows Update, Windows Firewall configuration, SmartScreen and UAC are outside the allowed rule paths.
+## Home edition
 
-It also does not uninstall software, remove browser extensions, edit the hosts file or start blocking IP addresses.
+Home is annoying. Microsoft documents a lot of these policies for Pro,
+Enterprise and Education only. Some of them work on Home anyway and some are
+silently ignored. schizo still sets them and says so when you're on Home.
 
-Unknown software is left alone.
+So on Home, "already set" means the policy value is there. It doesn't prove
+Windows is honouring it.
 
-Browser extensions with broad access (all sites, history, proxy and so on) in Chrome, Edge, Brave and Firefox are listed with what they can do. Extensions installed by browser policy, for example by a school, are listed separately. Nothing is removed or disabled.
+## Limits
 
-## repeated runs
+This is not packet inspection, and nothing gets reverse engineered. schizo
+can't tell you what an app sends inside HTTPS, and it can't turn off
+telemetry nobody has found yet.
 
-Running it more than once is fine.
+Portable apps sitting in random folders may not show up in the inventory.
 
-Already-applied rules are skipped. If Windows or an application update changes one of them back, running schizo again applies it again.
+It needs Windows 11 24H2 (build 26100) or later. Windows Server, domain-joined
+and MDM-managed machines are audit-only.
 
-## home
-
-Home is annoying.
-
-Microsoft documents a number of these policies for Pro, Enterprise and Education but not Home.
-
-26H2 Home and Pro have both been tested for applying and restoring the rules. Some policies work on Home. Some appear to be ignored.
-
-schizo tells you when it is applying one of those.
-
-## limits
-
-This is not packet inspection and it does not reverse engineer applications.
-
-It cannot tell you what an application sends inside HTTPS.
-
-It cannot disable telemetry nobody has found yet.
-
-Portable applications in random directories may not show up in inventory.
-
-Windows 11 24H2 (build 26100) or later. Windows Server, domain-joined and MDM-managed machines are audit-only.
-
-Applying and restoring has been tested on 26H2 (build 26300) VMs and on one real Windows 11 Home 25H2 (26200) machine. Enterprise and Education have not been tested at all.
+Applying and restoring has been tested on 26H2 (build 26300) Home and Pro VMs
+and on one real Windows 11 Home 25H2 (26200) machine. Enterprise and
+Education haven't been tested at all.
 
 And obviously none of this deletes data a company already has.
 
-## tests
+## FAQ
 
-266 unit tests currently pass under Windows PowerShell 5.1 and PowerShell 7.
+**PowerShell says running scripts is disabled.**
+That's the Windows default (`Restricted`). Allow local scripts for the current
+window only:
 
-System-changing tests are run in throwaway Windows 11 26H2 Home and Pro VMs.
+```powershell
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+```
 
-Outside the VMs, one real Windows 11 Home 25H2 (26200) machine has been through apply, restore and apply again: an audit afterwards shows all 33 rules that match it in place.
+It goes away when you close the window. If you downloaded a zip instead of
+cloning, Windows marks every file as downloaded and `RemoteSigned` still
+refuses them. Read them, then run `Get-ChildItem -Recurse | Unblock-File` in
+the folder.
 
-The integration tests cover applying rules, running them again, restore, user changes made after schizo ran, existing policy values, failed writes, concurrent runs and backup permissions.
+**Why isn't X in here?**
+Probably because it's undocumented, does nothing on current builds, or
+breaks something restore can't fix. Check
+[`docs/not-shipped.md`](docs/not-shipped.md). If it isn't there either, open an
+issue with a link to the vendor's docs.
 
-Browser policies were also checked through the browsers' own policy pages.
+**Why not just block Microsoft in the hosts file?**
+Hosts files don't do wildcards, IPs go stale, and some of those endpoints
+carry updates, activation and certificate revocation. Turning collection off
+at the source is the version that doesn't bite you later.
 
-Not every application rule has been exercised yet. The `Tested` field in each rule says what has.
+**Will a Windows update undo it?**
+Sometimes. Run it again. It only touches what drifted.
 
-Run the tests with:
+**Is it safe to keep the folder in Downloads?**
+On your own PC, in your own profile, yes. On a shared PC, put it somewhere
+only administrators can write, because whoever can edit the folder can run
+code as Administrator next time you run it. See [SECURITY.md](SECURITY.md).
+
+## Tests
+
+266 unit tests pass under Windows PowerShell 5.1 and PowerShell 7, on every
+push, in CI.
 
 ```powershell
 Invoke-Pester .\tests
 ```
 
-## contributing
+Anything that changes the system runs in throwaway Windows 11 26H2 Home and Pro
+VMs with the network unplugged: applying, re-running, restoring, user changes
+made after schizo ran, pre-existing policy values, failed writes, concurrent
+runs and backup folder permissions. Browser policies were also checked on the
+browsers' own policy pages.
 
-If you add a rule, there needs to be evidence for it.
+Not every app rule has been exercised on real hardware yet. The `Tested` field
+in each rule says what has.
 
-See `CONTRIBUTING.md`.
+## Contributing
 
-## license
-GNU General Public License v3.0
+New rules are welcome if they come with evidence: the vendor's docs, what you
+saw before and after, and proof that restore undoes it. "Some other script
+does it" is a lead, not a source. Details in
+[CONTRIBUTING.md](CONTRIBUTING.md).
+
+Security problems go through GitHub's private vulnerability reporting, not
+public issues. See [SECURITY.md](SECURITY.md).
+
+## License
+
+[GPL-3.0](LICENSE).

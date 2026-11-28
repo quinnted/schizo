@@ -84,7 +84,7 @@ fetches every source, checks Microsoft Learn anchors, and warns when no source
 mentions the value a rule sets. It can't check pages that are built by
 javascript or that refuse scripts; open those yourself.
 
-### verified or aggressive
+### Verified or aggressive
 
 `verified`: documented, and what it costs is small and written in `Breaks`.
 Applied by default.

@@ -25,16 +25,17 @@ under `C:\Program Files`) and read it there.
   when the name contains `TELEMETRY` or `DO_NOT_TRACK`. Rules are prevented
   from modifying Defender, Windows Update, Windows Firewall, SmartScreen or
   UAC: the loader rejects any rule whose target is one of their policy keys
-  or services, so schizo can't change them even by mistake. Firewall programs must be literal paths under a drive, a
-  known folder, or the app's install folder.
+  or services, so schizo can't change them even by mistake. Firewall
+  programs must be literal paths under a drive, a known folder, or the app's
+  install folder.
   This contains mistakes in rules and tampering with the journal. It does not
   make a tampered checkout safe: whoever can edit `rules\` can edit `lib\`.
 - `%ProgramFiles%` and friends are resolved through the Windows known-folder
   API, not environment variables. `InstallLocation` values from the registry
   are ignored unless they are local paths, so a planted uninstall entry
   can't make schizo touch a network share.
-- The Windows modules it uses (NetSecurity, Appx) are loaded
-  by full path from System32 rather than found on `PSModulePath`.
+- The Windows modules it uses (NetSecurity, Appx) are loaded by full path
+  from System32 rather than found on `PSModulePath`.
 - The backup folder `C:\ProgramData\schizo` is created in one call with an
   ACL that only allows SYSTEM and Administrators. Standard users can create
   folders in `C:\ProgramData`, so if it already exists schizo checks that it
